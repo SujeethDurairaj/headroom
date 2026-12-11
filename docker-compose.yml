@@ -1,5 +1,6 @@
 services:
   server:
+    image: ghcr.io/sujeethdurairaj/headroom-server:${HEADROOM_VERSION:-latest}
     build: ./server
     environment:
       HEADROOM_TOKEN: ${HEADROOM_TOKEN:?set HEADROOM_TOKEN in .env}
@@ -57,6 +58,7 @@ services:
   # API keys). Start with: docker compose --profile api up -d
   api-exporter:
     profiles: ["api"]
+    image: ghcr.io/sujeethdurairaj/headroom-api-exporter:${HEADROOM_VERSION:-latest}
     build: ./api-exporter
     env_file: .env
     environment:
