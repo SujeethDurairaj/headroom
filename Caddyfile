@@ -1,0 +1,15 @@
+# Single public HTTPS endpoint for team laptops.
+#   /report      -> headroom server (status line reports)
+#   /v1/metrics  -> OTel collector (Claude Code telemetry)
+# Grafana/Prometheus are NOT exposed here - reach them over VPN/SSH.
+{$HEADROOM_DOMAIN} {
+	handle /report {
+		reverse_proxy server:8080
+	}
+	handle /v1/metrics {
+		reverse_proxy otel-collector:4318
+	}
+	handle {
+		respond "headroom" 200
+	}
+}
