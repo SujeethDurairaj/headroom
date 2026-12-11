@@ -1,0 +1,33 @@
+groups:
+  - name: team-llm-budget
+    rules:
+      - alert: MemberBudget80Percent
+        expr: team_llm_budget_used_ratio > 0.8
+        for: 15m
+        labels: {severity: warning}
+        annotations:
+          summary: "{{ $labels.member }} has used {{ $value | humanizePercentage }} of their monthly budget"
+      - alert: MemberProjectedOverBudget
+        expr: team_llm_spend_projected_usd > on(member) group_left team_llm_budget_usd
+        for: 1h
+        labels: {severity: info}
+        annotations:
+          summary: "{{ $labels.member }} is on track to exceed budget (projected ${{ $value | printf \"%.0f\" }})"
+      - alert: TeamPoolLow
+        expr: sum(team_llm_budget_remaining_usd) < 0.1 * sum(team_llm_budget_usd)
+        for: 30m
+        labels: {severity: critical}
+        annotations:
+          summary: "Team has less than 10% of pooled budget left"
+      - alert: UsageExporterStale
+        expr: time() - team_llm_exporter_last_success_timestamp > 1800
+        for: 5m
+        labels: {severity: warning}
+        annotations:
+          summary: "Usage exporter has not polled successfully for 30+ minutes"
+      - alert: UnmappedApiKeySpend
+        expr: team_llm_unmapped_spend_usd_mtd > 1
+        for: 1h
+        labels: {severity: info}
+        annotations:
+          summary: "Spend on API keys not mapped in members.yaml (${{ $value | printf \"%.2f\" }})"
