@@ -1,5 +1,7 @@
 # headroom
 
+[![CI](https://github.com/SujeethDurairaj/headroom/actions/workflows/ci.yml/badge.svg)](https://github.com/SujeethDurairaj/headroom/actions/workflows/ci.yml)
+
 See how much of their Claude plan each teammate has used, in one dashboard. It's for teams where everyone has their **own personal Claude Pro/Max account** and uses **Claude Code**.
 
 It answers two questions:
@@ -31,6 +33,13 @@ cp .env.example .env
 # edit .env: HEADROOM_TOKEN=$(openssl rand -hex 24), HEADROOM_DOMAIN=headroom.yourco.com
 # edit members.yaml: one line per teammate (short lowercase names)
 docker compose up -d --build
+```
+
+To use the published images instead of building locally (built automatically on every GitHub release):
+
+```bash
+docker compose pull server && docker compose up -d --no-build
+# pin a version: HEADROOM_VERSION=1.0.0 in .env
 ```
 
 - Laptops talk to `https://<HEADROOM_DOMAIN>`. Caddy gets the HTTPS certificate automatically.
