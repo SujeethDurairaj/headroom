@@ -1,0 +1,38 @@
+# Receives Claude Code's built-in OpenTelemetry metrics (tokens, cost,
+# active time) and exposes them to Prometheus. Requests need the team token.
+extensions:
+  bearertokenauth:
+    token: ${env:HEADROOM_TOKEN}
+
+receivers:
+  otlp:
+    protocols:
+      http:
+        endpoint: 0.0.0.0:4318
+        auth:
+          authenticator: bearertokenauth
+
+processors:
+  batch: {}
+  # Drop high-cardinality / identifying attributes we don't need
+  attributes/strip:
+    actions:
+      - {key: session.id, action: delete}
+      - {key: user.account_uuid, action: delete}
+      - {key: user.account_id, action: delete}
+      - {key: user.id, action: delete}
+      - {key: organization.id, action: delete}
+
+exporters:
+  prometheus:
+    endpoint: 0.0.0.0:8889
+    resource_to_telemetry_conversion:
+      enabled: true   # headroom.member resource attribute -> headroom_member label
+
+service:
+  extensions: [bearertokenauth]
+  pipelines:
+    metrics:
+      receivers: [otlp]
+      processors: [attributes/strip, batch]
+      exporters: [prometheus]

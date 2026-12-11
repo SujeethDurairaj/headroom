@@ -1,0 +1,29 @@
+# Map each teammate to the API key(s) they use, plus a monthly budget (USD).
+# Find key IDs in Console > Settings > API keys (they look like apikey_01...).
+# Edit this file any time - the exporter re-reads it every poll, so moving
+# budget from one person to another is just editing two numbers.
+default_monthly_budget_usd: 50
+
+members:
+  - name: sujeeth
+    monthly_budget_usd: 80
+    api_key_ids: [apikey_REPLACE_01]
+  - name: member-02
+    api_key_ids: [apikey_REPLACE_02]
+  - name: member-03
+    api_key_ids: [apikey_REPLACE_03]
+  - name: member-04
+    api_key_ids: [apikey_REPLACE_04]
+  - name: member-05
+    api_key_ids: [apikey_REPLACE_05]
+  - name: member-06
+    api_key_ids: [apikey_REPLACE_06]
+  - name: member-07
+    api_key_ids: [apikey_REPLACE_07]
+  - name: member-08
+    api_key_ids: [apikey_REPLACE_08]
+  - name: member-09
+    api_key_ids: [apikey_REPLACE_09]
+  - name: member-10
+    monthly_budget_usd: 30
+    api_key_ids: [apikey_REPLACE_10]

@@ -4,6 +4,9 @@ global:
 rule_files:
   - /etc/prometheus/alerts.yml
 scrape_configs:
-  - job_name: team-llm-usage
-    static_configs:
-      - targets: ["exporter:9488"]
+  - job_name: headroom
+    static_configs: [{targets: ["server:8080"]}]
+  - job_name: claude-code-otel
+    static_configs: [{targets: ["otel-collector:8889"]}]
+  - job_name: api-exporter   # only up with --profile api
+    static_configs: [{targets: ["api-exporter:9488"]}]

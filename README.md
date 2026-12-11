@@ -1,77 +1,73 @@
 # headroom
 
-Team token usage & budget dashboard.
+See how much of their Claude plan each teammate has used, in one dashboard. It's for teams where everyone has their **own personal Claude Pro/Max account** and uses **Claude Code**.
 
-Shows per-member token usage, spend and **remaining budget**, so you can see who has headroom and move it to whoever needs it.
+It answers two questions:
+
+- Who is close to their 5-hour or weekly limit?
+- Who will leave capacity unused this week, so work can go to them?
+
+## How it works
 
 ```
-Anthropic Analytics API  ->  exporter (Python)  ->  Prometheus  ->  Grafana
-   (Admin key, polled)         :9488                 :9090          :3000
+ Each laptop (Claude Code)                     Your server
+ ─────────────────────────                     ───────────────────────────────
+ status line script  ── 5h %, week % ──▶  /report     ─▶ headroom server ─┐
+ built-in telemetry  ── tokens, cost ──▶  /v1/metrics ─▶ OTel collector ──┤─▶ Prometheus ─▶ Grafana
+ (optional)                                (Caddy, HTTPS)                  │
 ```
 
-## How the "pool" works
+- Claude Code gives its status line your **real plan usage**: the 5-hour and weekly limit percentages, plus when each one resets. headroom's status line script shows these numbers in your terminal and sends them to the team server.
+- Optionally, Claude Code's **built-in OpenTelemetry** adds token counts, an API-equivalent cost and active coding time.
+- **What's never sent:** prompts, code, file names, paths or repo names. Telemetry runs with prompt logging off and event logs disabled. The collector also drops session and account IDs.
 
-All 10 people share **one API organization** (one credit balance). Each person gets their own API key. The dashboard tracks each key's spend against a soft monthly budget set in `members.yaml`.
+## Admin setup (once)
 
-- **Remaining** = budget minus spend. The person with the most remaining has spare capacity.
-- **Reallocating** means editing two numbers in `members.yaml`, for example taking $20 off member-05 and adding it to sujeeth. The exporter re-reads the file on every poll, so no restart is needed.
-- If you also want **hard caps**, put each person in their own Console workspace and set workspace spend limits there. The dashboard keeps working because it reads by API key.
-
-## Quick start
+You need a small Linux server (an EC2 t3.small is plenty) and a domain name pointing to it.
 
 ```bash
+git clone https://github.com/SujeethDurairaj/headroom && cd headroom
 cp .env.example .env
-
-# 1) Demo on fake data first
-sed -i 's/^MOCK=0/MOCK=1/' .env
+# edit .env: HEADROOM_TOKEN=$(openssl rand -hex 24), HEADROOM_DOMAIN=headroom.yourco.com
+# edit members.yaml: one line per teammate (short lowercase names)
 docker compose up -d --build
-# open http://localhost:3000  (admin / GRAFANA_ADMIN_PASSWORD)
-
-# 2) Switch to real data
-#    - Console > Settings > Admin keys -> create key, put it in ANTHROPIC_ADMIN_KEY
-#    - Console > Settings > API keys   -> copy each person's key ID into members.yaml
-sed -i 's/^MOCK=1/MOCK=0/' .env
-docker compose up -d
 ```
 
-## Dashboard panels
+- Laptops talk to `https://<HEADROOM_DOMAIN>`. Caddy gets the HTTPS certificate automatically.
+- Grafana, Prometheus and the internal ports listen on `127.0.0.1` only. Reach them with `ssh -L 3000:localhost:3000 your-server` and then open http://localhost:3000.
+- Open ports 80 and 443 in the security group. Keep everything else closed.
 
-| Panel | What it tells you |
+## Member setup (2 minutes each)
+
+See [docs/TEAM-SETUP.md](docs/TEAM-SETUP.md). It's written so you can forward it to your team.
+
+## Dashboard
+
+| Panel | Meaning |
 |---|---|
-| Team spend / budget / pool remaining / projected | Is the team on track this month |
-| Budget used per member | Who is close to their limit (green / orange / red) |
-| Who has headroom | Table sorted by remaining budget: borrow from the top rows |
-| Spend over time | Who is burning fast this month |
-| Tokens by model | Opus vs Sonnet vs Haiku mix (the biggest cost lever) |
-| Tokens today | Today's activity, split by input, output and cache |
-| Health | Failed polls and spend on keys you forgot to map |
+| Weekly limit used | Everyone's weekly % at a glance |
+| Who has spare capacity | Ranked by projected unused capacity at the weekly reset |
+| Weekly / 5-hour over time | Usage patterns, and who hits limits and when |
+| Tokens, value, active time | Telemetry: how much each seat is actually used |
+| Agent last seen | Whose agent stopped reporting |
+
+**Projected at reset** is current weekly % divided by how far through the week that person is. For example, someone at 20% who is 43% of the way through their week is on pace for about 47%, so about 53% would be left unused.
 
 ## Alerts (`prometheus/alerts.yml`)
 
-- A member is above 80% of their budget
-- A member is projected to go over budget by month end
-- The team pool is below 10%
-- The exporter is stale
-- There's spend on unmapped API keys
+- Near the weekly limit (above 85%)
+- On pace to run out before the reset
+- Likely to leave more than 60% unused
+- Agent silent for 3 days
+- On the roster but never set up
 
-To get notified, connect Alertmanager to Slack or email.
+## Limits to know about
 
-## Metrics
+- **The numbers update only while someone uses Claude Code.** A person who is idle keeps their last reported %. The server treats a window as 0% once its reset time passes.
+- **Each person's reset time is different.** Weekly windows are per account, so the dashboard shows each person's own reset time.
+- **Chat on claude.ai isn't tracked separately.** Plan limits are shared across claude.ai and Claude Code, so the % shown includes chat usage, but only gets refreshed when the person uses Claude Code.
+- **Usage can't be moved between accounts.** headroom shows where spare capacity is. Each person still works on their own account.
 
-| Metric | Labels |
-|---|---|
-| `team_llm_tokens_mtd` | member, api_key_id, model, token_type |
-| `team_llm_tokens_today` | member, api_key_id, token_type |
-| `team_llm_requests_mtd` | member, api_key_id |
-| `team_llm_spend_usd_mtd` | member, api_key_id |
-| `team_llm_budget_usd` / `_remaining_usd` / `_used_ratio` | member, api_key_id |
-| `team_llm_spend_projected_usd` | member, api_key_id |
-| `team_llm_unmapped_spend_usd_mtd`, `team_llm_data_refreshed_timestamp`, `team_llm_exporter_*` | none |
+## Optional: API-organization mode
 
-## Notes
-
-- **Data lag:** usage usually shows up in the API within about 4 hours and can take up to 24 hours. So this is a budget view, not a real-time meter. The "Data freshness" stat shows how old the data is.
-- **Month boundaries** are UTC. The dashboard displays in IST.
-- **Polling:** the default is every 300 s. Keep it at 60 s or more.
-- **API:** the exporter uses `GET /v1/organizations/analytics/usage` and `/cost` with the `analytics-usage-cost-2026-08-24` beta header. Both are configurable through env vars if the version changes.
-- **Security:** the Admin key can manage the whole org. Keep `.env` out of git, and consider running the stack on an internal host or behind SSO.
+If the team later moves to a shared API organization, `api-exporter/` tracks spend per API key against budgets. Start it with `docker compose --profile api up -d`.

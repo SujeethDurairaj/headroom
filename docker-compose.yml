@@ -1,12 +1,33 @@
 services:
-  exporter:
-    build: ./exporter
-    env_file: .env
+  server:
+    build: ./server
     environment:
+      HEADROOM_TOKEN: ${HEADROOM_TOKEN:?set HEADROOM_TOKEN in .env}
       MEMBERS_FILE: /config/members.yaml
     volumes:
       - ./members.yaml:/config/members.yaml:ro
-    ports: ["9488:9488"]
+      - headroom-data:/data
+    ports: ["127.0.0.1:8080:8080"]
+    restart: unless-stopped
+
+  otel-collector:
+    image: otel/opentelemetry-collector-contrib:0.115.1
+    command: ["--config=/etc/otelcol/config.yaml"]
+    environment:
+      HEADROOM_TOKEN: ${HEADROOM_TOKEN}
+    volumes:
+      - ./otel-collector/config.yaml:/etc/otelcol/config.yaml:ro
+    ports: ["127.0.0.1:4318:4318"]
+    restart: unless-stopped
+
+  caddy:
+    image: caddy:2.8
+    environment:
+      HEADROOM_DOMAIN: ${HEADROOM_DOMAIN:-localhost}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+    ports: ["80:80", "443:443"]
     restart: unless-stopped
 
   prometheus:
@@ -17,21 +38,35 @@ services:
     volumes:
       - ./prometheus:/etc/prometheus:ro
       - prom-data:/prometheus
-    ports: ["9090:9090"]
+    ports: ["127.0.0.1:9090:9090"]
     restart: unless-stopped
 
   grafana:
     image: grafana/grafana:11.4.0
     environment:
       GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-admin}
-      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/team-usage.json
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/headroom.json
     volumes:
       - ./grafana/provisioning:/etc/grafana/provisioning:ro
       - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
       - grafana-data:/var/lib/grafana
-    ports: ["3000:3000"]
+    ports: ["127.0.0.1:3000:3000"]
+    restart: unless-stopped
+
+  # Optional: API-organization spend exporter (only if you later move to
+  # API keys). Start with: docker compose --profile api up -d
+  api-exporter:
+    profiles: ["api"]
+    build: ./api-exporter
+    env_file: .env
+    environment:
+      MEMBERS_FILE: /config/api-members.yaml
+    volumes:
+      - ./api-exporter/api-members.yaml:/config/api-members.yaml:ro
     restart: unless-stopped
 
 volumes:
+  headroom-data:
+  caddy-data:
   prom-data:
   grafana-data:

@@ -1,33 +1,32 @@
 groups:
-  - name: team-llm-budget
+  - name: headroom
     rules:
-      - alert: MemberBudget80Percent
-        expr: team_llm_budget_used_ratio > 0.8
-        for: 15m
+      - alert: MemberNearWeeklyLimit
+        expr: headroom_weekly_used_percent > 85
+        for: 10m
         labels: {severity: warning}
         annotations:
-          summary: "{{ $labels.member }} has used {{ $value | humanizePercentage }} of their monthly budget"
-      - alert: MemberProjectedOverBudget
-        expr: team_llm_spend_projected_usd > on(member) group_left team_llm_budget_usd
+          summary: "{{ $labels.member }} has used {{ $value | printf \"%.0f\" }}% of their weekly Claude limit"
+      - alert: MemberWillRunOutBeforeReset
+        expr: headroom_weekly_projected_percent > 100 and headroom_weekly_elapsed_percent > 20
         for: 1h
         labels: {severity: info}
         annotations:
-          summary: "{{ $labels.member }} is on track to exceed budget (projected ${{ $value | printf \"%.0f\" }})"
-      - alert: TeamPoolLow
-        expr: sum(team_llm_budget_remaining_usd) < 0.1 * sum(team_llm_budget_usd)
-        for: 30m
-        labels: {severity: critical}
-        annotations:
-          summary: "Team has less than 10% of pooled budget left"
-      - alert: UsageExporterStale
-        expr: time() - team_llm_exporter_last_success_timestamp > 1800
-        for: 5m
-        labels: {severity: warning}
-        annotations:
-          summary: "Usage exporter has not polled successfully for 30+ minutes"
-      - alert: UnmappedApiKeySpend
-        expr: team_llm_unmapped_spend_usd_mtd > 1
-        for: 1h
+          summary: "{{ $labels.member }} is on pace to hit the weekly limit before it resets"
+      - alert: MemberLikelyUnderusing
+        expr: headroom_weekly_spare_at_reset_percent > 60 and headroom_weekly_elapsed_percent > 70
+        for: 6h
         labels: {severity: info}
         annotations:
-          summary: "Spend on API keys not mapped in members.yaml (${{ $value | printf \"%.2f\" }})"
+          summary: "{{ $labels.member }} will likely leave {{ $value | printf \"%.0f\" }}% of this week's limit unused"
+      - alert: MemberNotReporting
+        expr: time() - headroom_last_seen_timestamp > 3 * 86400
+        labels: {severity: info}
+        annotations:
+          summary: "No headroom report from {{ $labels.member }} for 3+ days"
+      - alert: MemberNeverSetUp
+        expr: headroom_member_reporting == 0
+        for: 2d
+        labels: {severity: info}
+        annotations:
+          summary: "{{ $labels.member }} is on the roster but hasn't installed the agent"
