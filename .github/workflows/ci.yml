@@ -1,0 +1,39 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r server/requirements.txt -r api-exporter/requirements.txt
+      - name: Compile check
+        run: python -m py_compile server/server.py agent/*.py api-exporter/exporter.py
+      - name: Validate configs
+        run: |
+          python - <<'PY'
+          import json, yaml
+          for f in ["docker-compose.yml", "otel-collector/config.yaml", "prometheus/prometheus.yml",
+                    "prometheus/alerts.yml", "members.yaml"]:
+              yaml.safe_load(open(f))
+          json.load(open("grafana/dashboards/headroom.json"))
+          PY
+      - name: End-to-end smoke test
+        run: bash tests/smoke.sh
+
+  docker-build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t headroom-server:ci server
+      - run: docker build -t headroom-api-exporter:ci api-exporter
